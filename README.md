@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Latency Visualizer
+
+A real-time latency distribution simulator built with Next.js, TypeScript, and Tailwind CSS. Visualize how different latency profiles affect your system's performance with interactive heat maps and percentile tracking.
+
+## Features
+
+- **Multiple Data Sources**: Create and configure multiple independent latency sources
+- **Bi-modal Distribution**: Realistic latency modeling with configurable fast path (log-normal) and slow path (heavy-tailed log-normal)
+- **Real-time Visualization**: Canvas-based heat maps updating every second with 2000 samples/second per source
+- **Percentile Tracking**: Live p50, p75, p90, p95, p99 percentile lines overlaid on heat maps
+- **Aggregate View**: See the combined latency (max across sources) when running multiple sources
+- **Interactive Controls**: Mouse wheel support on sliders for fine-tuned adjustments
+
+## Configuration Options
+
+Each data source can be configured with:
+
+- **Fast Path Proportion** (50-95%): Percentage of requests taking the fast path
+- **Fast Path Median** (5-200ms): Median latency for fast path requests
+- **Fast Path Spread**: Variance of the fast path distribution
+- **Slow Path Median** (50-1000ms): Median latency for slow path requests
+- **Tail Heaviness** (α): Controls how heavy the tail is (lower = heavier)
+- **Max Latency** (1-10s): Upper bound for latency values
 
 ## Getting Started
 
-First, run the development server:
-
 ```bash
+# Install dependencies
+npm install
+
+# Run development server
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) to view the application.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Tech Stack
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [Next.js 15](https://nextjs.org/) with App Router
+- [TypeScript](https://www.typescriptlang.org/)
+- [Tailwind CSS v4](https://tailwindcss.com/)
+- [shadcn/ui](https://ui.shadcn.com/) components
+- [Radix UI](https://www.radix-ui.com/) primitives
