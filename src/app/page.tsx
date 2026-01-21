@@ -56,6 +56,13 @@ export default function Home() {
     }
   };
 
+  const handleBatchSaveSource = (prefix: string, count: number, config: LatencyConfig) => {
+    for (let i = 1; i <= count; i++) {
+      const name = `${prefix}-${String(i).padStart(2, "0")}`;
+      addSource(name, config);
+    }
+  };
+
   const handleDeleteSource = () => {
     if (editingSourceId) {
       deleteSource(editingSourceId);
@@ -84,6 +91,25 @@ export default function Home() {
             </Button>
           )}
         </header>
+
+        {/* Aggregate View - always show at top */}
+        <div className="mb-6">
+          <div className="mb-3 flex items-center gap-4">
+            <span className="text-sm text-muted-foreground">
+              Aggregate (max across all sources)
+            </span>
+            <div className="flex-1 border-t border-border" />
+          </div>
+          <div className="h-[300px]">
+            <HeatMap
+              data={aggregateData}
+              bucketCount={bucketCount}
+              minLatency={minLatency}
+              maxLatency={aggregateMaxLatency}
+              maxTimeSlices={maxTimeSlices}
+            />
+          </div>
+        </div>
 
         {/* Data Sources Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -115,29 +141,6 @@ export default function Home() {
           </Card>
         </div>
 
-        {/* Aggregate View - only show when there are 2+ sources */}
-        {sources.length > 1 && (
-          <>
-            <div className="my-8 flex items-center gap-4">
-              <div className="flex-1 border-t border-border" />
-              <span className="text-sm text-muted-foreground px-2">
-                Aggregate (max across all sources)
-              </span>
-              <div className="flex-1 border-t border-border" />
-            </div>
-
-            <div className="h-[400px]">
-              <HeatMap
-                data={aggregateData}
-                bucketCount={bucketCount}
-                minLatency={minLatency}
-                maxLatency={aggregateMaxLatency}
-                maxTimeSlices={maxTimeSlices}
-              />
-            </div>
-          </>
-        )}
-
         {/* Footer */}
         <footer className="mt-6 text-center text-xs text-muted-foreground">
           <p>
@@ -152,6 +155,7 @@ export default function Home() {
         open={modalOpen}
         onOpenChange={setModalOpen}
         onSave={handleSaveSource}
+        onBatchSave={handleBatchSaveSource}
         onDelete={editingSourceId ? handleDeleteSource : undefined}
         initialName={editingSource?.name ?? ""}
         initialConfig={editingSource?.config}

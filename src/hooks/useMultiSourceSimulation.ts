@@ -125,30 +125,17 @@ export function useMultiSourceSimulation(options: UseMultiSourceSimulationOption
 
         intervalsRef.current.set(id, interval);
 
-        // Start or restart aggregate interval to include the new source
-        setSources(currentSources => {
-          if (currentSources.length > 1) {
-            if (aggregateIntervalRef.current) {
-              clearInterval(aggregateIntervalRef.current);
-            }
-            // Generate immediate aggregate slice
-            const currentConfigs = currentSources.map(s => s.config);
-            const newSlice = generateAggregateSlice(currentConfigs);
-            setAggregateData(prev => [...prev.slice(-(maxTimeSlices - 1)), newSlice]);
-
-            aggregateIntervalRef.current = setInterval(() => {
-              setSources(sources => {
-                if (sources.length > 1) {
-                  const configs = sources.map(s => s.config);
-                  const slice = generateAggregateSlice(configs);
-                  setAggregateData(prev => [...prev.slice(-(maxTimeSlices - 1)), slice]);
-                }
-                return sources;
-              });
-            }, 1000);
-          }
-          return currentSources;
-        });
+        // Start aggregate interval if not already running (it will pick up new sources automatically)
+        if (!aggregateIntervalRef.current) {
+          aggregateIntervalRef.current = setInterval(() => {
+            setSources(sources => {
+              const configs = sources.map(s => s.config);
+              const slice = generateAggregateSlice(configs);
+              setAggregateData(prev => [...prev.slice(-(maxTimeSlices - 1)), slice]);
+              return sources;
+            });
+          }, 1000);
+        }
       }, 0);
     }
 
@@ -238,8 +225,8 @@ export function useMultiSourceSimulation(options: UseMultiSourceSimulationOption
       }
     });
 
-    // Start aggregate if multiple sources
-    if (sources.length > 1 && !aggregateIntervalRef.current) {
+    // Start aggregate interval
+    if (!aggregateIntervalRef.current) {
       const configs = sources.map(s => s.config);
       // Generate initial aggregate slice
       const slice = generateAggregateSlice(configs);

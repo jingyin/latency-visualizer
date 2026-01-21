@@ -55,6 +55,7 @@ interface DataSourceModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (name: string, config: LatencyConfig) => void;
+  onBatchSave?: (prefix: string, count: number, config: LatencyConfig) => void;
   onDelete?: () => void;
   initialName?: string;
   initialConfig?: LatencyConfig;
@@ -65,6 +66,7 @@ export function DataSourceModal({
   open,
   onOpenChange,
   onSave,
+  onBatchSave,
   onDelete,
   initialName = "",
   initialConfig,
@@ -74,24 +76,47 @@ export function DataSourceModal({
   const [config, setConfig] = useState<LatencyConfig>(
     initialConfig ?? createDefaultConfig()
   );
+  const [batchMode, setBatchMode] = useState(false);
+  const [batchPrefix, setBatchPrefix] = useState("");
+  const [batchCountInput, setBatchCountInput] = useState("5");
+  const batchCount = Math.max(1, Math.min(100, parseInt(batchCountInput) || 1));
 
   // Reset form when modal opens
   useEffect(() => {
     if (open) {
       setName(initialName);
       setConfig(initialConfig ?? createDefaultConfig());
+      setBatchMode(false);
+      setBatchPrefix("");
+      setBatchCountInput("5");
     }
   }, [open, initialName, initialConfig]);
+
+  // Generate preview of batch names
+  const batchPreviewNames = batchMode && batchPrefix.trim()
+    ? Array.from({ length: Math.min(batchCount, 5) }, (_, i) =>
+        `${batchPrefix.trim()}-${String(i + 1).padStart(2, "0")}`
+      )
+    : [];
 
   const updateConfig = (partial: Partial<LatencyConfig>) => {
     setConfig(prev => ({ ...prev, ...partial }));
   };
 
   const handleSave = () => {
-    if (!name.trim()) return;
-    onSave(name.trim(), config);
+    if (batchMode) {
+      if (!batchPrefix.trim() || batchCount < 1 || !onBatchSave) return;
+      onBatchSave(batchPrefix.trim(), batchCount, config);
+    } else {
+      if (!name.trim()) return;
+      onSave(name.trim(), config);
+    }
     onOpenChange(false);
   };
+
+  const canSave = batchMode
+    ? batchPrefix.trim() && batchCount >= 1 && batchCount <= 100 && onBatchSave
+    : name.trim();
 
   const handleDelete = () => {
     if (onDelete) {
@@ -112,23 +137,91 @@ export function DataSourceModal({
         </DialogHeader>
 
         <div className="space-y-5 py-4">
-          {/* Name */}
-          <div className="space-y-2">
-            <Label htmlFor="source-name">Name</Label>
-            <Input
-              id="source-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && name.trim()) {
-                  handleSave();
-                }
-              }}
-              placeholder="e.g., API Gateway, Database, Cache"
-              autoComplete="off"
-              data-1p-ignore
-            />
-          </div>
+          {/* Batch Mode Toggle (only in create mode) */}
+          {mode === "create" && onBatchSave && (
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={batchMode}
+                onClick={() => setBatchMode(!batchMode)}
+                className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                  batchMode ? "bg-primary" : "bg-muted"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    batchMode ? "translate-x-4" : "translate-x-1"
+                  }`}
+                />
+              </button>
+              <Label className="cursor-pointer" onClick={() => setBatchMode(!batchMode)}>
+                Batch Mode
+              </Label>
+            </div>
+          )}
+
+          {/* Single Name Input */}
+          {!batchMode && (
+            <div className="space-y-2">
+              <Label htmlFor="source-name">Name</Label>
+              <Input
+                id="source-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && name.trim()) {
+                    handleSave();
+                  }
+                }}
+                placeholder="e.g., API Gateway, Database, Cache"
+                autoComplete="off"
+                data-1p-ignore
+              />
+            </div>
+          )}
+
+          {/* Batch Mode Fields */}
+          {batchMode && (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="batch-prefix">Prefix</Label>
+                <Input
+                  id="batch-prefix"
+                  value={batchPrefix}
+                  onChange={(e) => setBatchPrefix(e.target.value)}
+                  placeholder="e.g., service, api, cache"
+                  autoComplete="off"
+                  data-1p-ignore
+                />
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="batch-count">Count</Label>
+                  <span className="text-sm font-mono text-muted-foreground">
+                    {batchCount} source{batchCount !== 1 ? "s" : ""}
+                  </span>
+                </div>
+                <Input
+                  id="batch-count"
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={batchCountInput}
+                  onChange={(e) => setBatchCountInput(e.target.value)}
+                  onBlur={() => setBatchCountInput(String(batchCount))}
+                  autoComplete="off"
+                />
+              </div>
+              {batchPreviewNames.length > 0 && (
+                <div className="text-xs text-muted-foreground">
+                  <span className="font-medium">Preview: </span>
+                  {batchPreviewNames.join(", ")}
+                  {batchCount > 5 && `, ... (${batchCount} total)`}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Fast Path Proportion */}
           <div className="space-y-2">
@@ -259,8 +352,12 @@ export function DataSourceModal({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={handleSave} disabled={!name.trim()}>
-            {mode === "create" ? "Add" : "Save"}
+          <Button onClick={handleSave} disabled={!canSave}>
+            {mode === "create"
+              ? batchMode
+                ? `Add ${batchCount} Source${batchCount !== 1 ? "s" : ""}`
+                : "Add"
+              : "Save"}
           </Button>
         </DialogFooter>
       </DialogContent>
