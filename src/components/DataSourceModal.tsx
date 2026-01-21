@@ -84,11 +84,13 @@ export function DataSourceModal({
   // Reset form when modal opens
   useEffect(() => {
     if (open) {
+      /* eslint-disable react-hooks/set-state-in-effect */
       setName(initialName);
       setConfig(initialConfig ?? createDefaultConfig());
       setBatchMode(false);
       setBatchPrefix("");
       setBatchCountInput("5");
+      /* eslint-enable react-hooks/set-state-in-effect */
     }
   }, [open, initialName, initialConfig]);
 

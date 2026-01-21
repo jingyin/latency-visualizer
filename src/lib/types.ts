@@ -4,6 +4,7 @@ export interface TimeSlice {
   timestamp: number;
   buckets: number[];
   percentiles: LatencyPercentiles;
+  samples?: number[]; // Raw samples for aggregate computation
 }
 
 export interface DataSource {

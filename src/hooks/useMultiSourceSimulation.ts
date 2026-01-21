@@ -47,28 +47,37 @@ export function useMultiSourceSimulation(options: UseMultiSourceSimulationOption
       timestamp: Date.now(),
       buckets,
       percentiles,
+      samples, // Store raw samples for aggregate computation
     };
   }, [samplesPerSecond, bucketCount, minLatency]);
 
-  // Generate aggregate slice by taking max across all sources
-  const generateAggregateSlice = useCallback((configs: LatencyConfig[]): TimeSlice => {
-    if (configs.length === 0) {
-      return {
-        timestamp: Date.now(),
-        buckets: new Array(bucketCount).fill(0),
-        percentiles: { p50: 0, p75: 0, p90: 0, p95: 0, p99: 0, min: 0, max: 0 },
-      };
+  // Generate aggregate slice by taking max across all sources using their actual samples
+  const generateAggregateSliceFromSources = useCallback((sources: DataSource[]): TimeSlice | null => {
+    // Get latest slice from each source that has data
+    const latestSlices = sources
+      .map(s => s.data.length > 0 ? s.data[s.data.length - 1] : null)
+      .filter((slice): slice is TimeSlice => slice !== null && slice.samples !== undefined);
+
+    if (latestSlices.length === 0) {
+      return null;
     }
 
-    // Sample from each source and take max per sample
-    const maxLatency = Math.max(...configs.map(c => c.maxLatency));
-    const maxSamples: number[] = new Array(samplesPerSecond);
+    // If only one source, return its slice directly
+    if (latestSlices.length === 1) {
+      return latestSlices[0];
+    }
 
-    for (let i = 0; i < samplesPerSecond; i++) {
+    // Take max across corresponding samples from each source
+    const maxLatency = Math.max(...sources.map(s => s.config.maxLatency));
+    const sampleCount = latestSlices[0].samples!.length;
+    const maxSamples: number[] = new Array(sampleCount);
+
+    for (let i = 0; i < sampleCount; i++) {
       let maxVal = 0;
-      for (const config of configs) {
-        const sample = sampleBatch(config, 1)[0];
-        maxVal = Math.max(maxVal, sample);
+      for (const slice of latestSlices) {
+        if (slice.samples && slice.samples[i] !== undefined) {
+          maxVal = Math.max(maxVal, slice.samples[i]);
+        }
       }
       maxSamples[i] = maxVal;
     }
@@ -80,8 +89,9 @@ export function useMultiSourceSimulation(options: UseMultiSourceSimulationOption
       timestamp: Date.now(),
       buckets,
       percentiles,
+      samples: maxSamples,
     };
-  }, [samplesPerSecond, bucketCount, minLatency]);
+  }, [bucketCount, minLatency]);
 
   // Add a new data source
   const addSource = useCallback((name: string, config?: LatencyConfig): string => {
@@ -129,9 +139,10 @@ export function useMultiSourceSimulation(options: UseMultiSourceSimulationOption
         if (!aggregateIntervalRef.current) {
           aggregateIntervalRef.current = setInterval(() => {
             setSources(sources => {
-              const configs = sources.map(s => s.config);
-              const slice = generateAggregateSlice(configs);
-              setAggregateData(prev => [...prev.slice(-(maxTimeSlices - 1)), slice]);
+              const slice = generateAggregateSliceFromSources(sources);
+              if (slice) {
+                setAggregateData(prev => [...prev.slice(-(maxTimeSlices - 1)), slice]);
+              }
               return sources;
             });
           }, 1000);
@@ -140,7 +151,7 @@ export function useMultiSourceSimulation(options: UseMultiSourceSimulationOption
     }
 
     return id;
-  }, [globalRunning, generateSlice, generateAggregateSlice, maxTimeSlices]);
+  }, [globalRunning, generateSlice, generateAggregateSliceFromSources, maxTimeSlices]);
 
   // Update a data source
   const updateSource = useCallback((id: string, updates: { name?: string; config?: LatencyConfig }) => {
@@ -227,21 +238,17 @@ export function useMultiSourceSimulation(options: UseMultiSourceSimulationOption
 
     // Start aggregate interval
     if (!aggregateIntervalRef.current) {
-      const configs = sources.map(s => s.config);
-      // Generate initial aggregate slice
-      const slice = generateAggregateSlice(configs);
-      setAggregateData(prev => [...prev.slice(-(maxTimeSlices - 1)), slice]);
-
       aggregateIntervalRef.current = setInterval(() => {
         setSources(currentSources => {
-          const currentConfigs = currentSources.map(s => s.config);
-          const newSlice = generateAggregateSlice(currentConfigs);
-          setAggregateData(prev => [...prev.slice(-(maxTimeSlices - 1)), newSlice]);
+          const slice = generateAggregateSliceFromSources(currentSources);
+          if (slice) {
+            setAggregateData(prev => [...prev.slice(-(maxTimeSlices - 1)), slice]);
+          }
           return currentSources;
         });
       }, 1000);
     }
-  }, [sources, startSource, generateAggregateSlice, maxTimeSlices]);
+  }, [sources, startSource, generateAggregateSliceFromSources, maxTimeSlices]);
 
   // Stop all sources
   const stopAll = useCallback(() => {
@@ -277,16 +284,19 @@ export function useMultiSourceSimulation(options: UseMultiSourceSimulationOption
 
   // Cleanup on unmount
   useEffect(() => {
+    const intervals = intervalsRef.current;
+    const aggregateInterval = aggregateIntervalRef.current;
     return () => {
-      intervalsRef.current.forEach(interval => clearInterval(interval));
-      intervalsRef.current.clear();
-      if (aggregateIntervalRef.current) {
-        clearInterval(aggregateIntervalRef.current);
+      intervals.forEach(interval => clearInterval(interval));
+      intervals.clear();
+      if (aggregateInterval) {
+        clearInterval(aggregateInterval);
       }
     };
   }, []);
 
   // Update intervals when configs change
+  const configsKey = sources.map(s => JSON.stringify(s.config)).join(",");
   useEffect(() => {
     sources.forEach(source => {
       if (source.isRunning && intervalsRef.current.has(source.id)) {
@@ -310,7 +320,8 @@ export function useMultiSourceSimulation(options: UseMultiSourceSimulationOption
         intervalsRef.current.set(source.id, interval);
       }
     });
-  }, [sources.map(s => JSON.stringify(s.config)).join(",")]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [configsKey]);
 
   // Compute max latency across all sources for aggregate view
   const aggregateMaxLatency = sources.length > 0

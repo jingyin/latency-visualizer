@@ -30,7 +30,6 @@ export function useLatencySimulation(options: UseLatencySimulationOptions = {}) 
     bucketCount = 50,
     maxTimeSlices = 60,
     minLatency = 1,
-    maxLatency = 5000,
   } = options;
 
   const [config, setConfig] = useState<LatencyConfig>(createDefaultConfig);
@@ -115,6 +114,7 @@ export function useLatencySimulation(options: UseLatencySimulationOptions = {}) 
 
       // Generate new slice with updated config immediately
       const slice = generateSlice();
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setData((prev) => [...prev.slice(-(maxTimeSlices - 1)), slice]);
 
       // Restart interval
